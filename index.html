@@ -1,0 +1,105 @@
+<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Al-Hikam</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+body{margin:0;font-family:serif;background:#06281e;color:#f5e6b8}
+.wrap{max-width:560px;margin:auto;padding:20px}
+.card{background:#0b3d2c;border:2px solid #c9a227;border-radius:16px;padding:20px;margin:16px 0}
+input,textarea,button{width:100%;box-sizing:border-box;padding:12px;margin:6px 0;border-radius:10px;font-size:16px}
+button{background:#c9a227;border:0;font-weight:bold}
+.ar{font-size:28px;text-align:center;line-height:1.8}
+.hide{display:none}
+</style></head><body><div class="wrap">
+<div class="card"><p style="text-align:center">KITAB TASHAWWUF</p>
+<p class="ar">الْحِكَمُ لِابْنِ عَطَاءِ اللَّهِ السَّكَنْدَرِيِّ</p>
+<p style="text-align:center">Al-Hikam li Ibni Athaillah 
+as-Sakandari</p></div>
+  <div id="auth" class="card">
+<h3>Masuk</h3>
+<input id="email" type="email" placeholder="Email">
+<input id="pass" type="password" placeholder="Password">
+<button onclick="masuk()">Masuk</button>
+<button onclick="daftar()">Daftar Member Baru</button>
+<p id="pesan"></p></div>
+
+<div id="app" class="hide">
+<div class="card"><p id="siapa"></p>
+<button onclick="keluar()">Keluar</button></div>
+
+<div id="adminBox" class="card hide">
+<h3>Admin: Tambah Pasal</h3>
+<input id="nomor" type="number" placeholder="Nomor pasal">
+<textarea id="arab" placeholder="Teks Arab"></textarea>
+<textarea id="arti" placeholder="Terjemah / arti"></textarea>
+<button onclick="tambah()">Simpan Pasal</button>
+<h3>Verifikasi Member</h3><div id="members"></div></div>
+
+<h2>Daftar Pasal</h2><div id="list"></div>
+</div><script>
+const db=supabase.createClient(
+"https://cgvqdnhxacxrtluhtlrs.supabase.co",
+"sb_publishable_zzjTqhkjQOQ4ds78gGeBOw_n6wwnwWL");
+let saya=null;
+const $=id=>document.getElementById(id);
+
+async function daftar(){
+ const {data,error}=await db.auth.signUp({
+  email:$("email").value,password:$("pass").value});
+ if(error){$("pesan").textContent=error.message;return;}
+ if(data.user) await db.from("member").insert({
+  id:data.user.id,email:$("email").value,
+  role:"member",terverifikasi:false});
+ $("pesan").textContent="Daftar berhasil. Tunggu diverifikasi admin.";
+}
+async function masuk(){
+ const {error}=await db.auth.signInWithPassword({
+  email:$("email").value,password:$("pass").value});
+ if(error)$("pesan").textContent=error.message; else cek();
+}
+async function keluar(){await db.auth.signOut();location.reload();}
+  async function cek(){
+ const {data:{user}}=await db.auth.getUser();
+ if(!user)return;
+ const {data}=await db.from("member").select("*")
+  .eq("id",user.id).single();
+ saya=data;
+ if(!data||!data.terverifikasi){
+  $("pesan").textContent="Akun belum diverifikasi admin.";return;}
+ $("auth").classList.add("hide");
+ $("app").classList.remove("hide");
+ $("siapa").textContent=user.email+" ("+data.role+")";
+ if(data.role=="admin"){
+  $("adminBox").classList.remove("hide");muatMember();}
+ muatPasal();
+}
+async function muatPasal(){
+ const {data,error}=await db.from("pasal").select("*")
+  .order("nomor");
+ $("list").innerHTML=error?error.message:
+  data.map(p=>`<div class="card"><h3>Pasal ${p.nomor}</h3>
+  <p class="ar">${p.arab||""}</p><p>${p.arti||""}</p>
+  ${saya.role=="admin"?`<button onclick="hapus(${p.id})">Hapus</button>`:""}
+  </div>`).join("")||"Belum ada pasal.";
+}async function tambah(){
+ const {error}=await db.from("pasal").insert({
+  nomor:+$("nomor").value,arab:$("arab").value,
+  arti:$("arti").value});
+ if(error)alert(error.message); else muatPasal();
+}
+async function hapus(id){
+ await db.from("pasal").delete().eq("id",id);muatPasal();
+}
+async function muatMember(){
+ const {data}=await db.from("member").select("*");
+ $("members").innerHTML=data.map(m=>
+  `<p>${m.email} - ${m.terverifikasi?"✅":"⏳"}
+  ${m.terverifikasi?"":`<button onclick="verif('${m.id}')">Verifikasi</button>`}
+  </p>`).join("");
+}
+async function verif(id){
+ await db.from("member").update({terverifikasi:true})
+  .eq("id",id);muatMember();
+}
+cek();
+</script></div></body></html>
